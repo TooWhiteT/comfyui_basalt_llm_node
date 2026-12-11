@@ -21,6 +21,9 @@
 **Basalt Media to Prompt**
 
 - 把 Start 的 `server` 输出接进来，连接一张 `IMAGE` 或一段 `VIDEO`，填写 `system_prompt` 和 `prompt`。可以将生成的 `prompt`（`STRING`）直接送到 `Preview as Text` 或其他字符串预览节点。
+- 「预设系统提示词」默认留空。选择 Z-Image、Flux、Krea2、Moss、QwenImage2.1、Anima 或 minimaxH3 会填入 `system_prompt`，可在文本框中继续编辑。选择空项时使用文本框中的当前内容。
+- `output_positive` 和 `output_negative` 分别控制 `positive_prompt` 和 `negative_prompt`，默认只开启正面提示词。开启 `output_english` 输出英文，关闭时输出简体中文。关闭的提示词输出为空字符串。
+- 同时开启正、负面提示词且两个专用输出口都未连线时，原来的 `prompt` 按正、负面分段合并输出。任一专用输出口已连线且两种提示词都开启时，原来的 `prompt` 输出正面提示词。
 - 直接加载且未剪裁的视频使用本机文件，其他视频按需写入临时 MP4。视频内容由 Basalt 抽帧理解。单次推理等待上限为 600 秒。
 
 **Basalt Release**

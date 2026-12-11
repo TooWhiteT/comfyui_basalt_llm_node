@@ -1,8 +1,9 @@
 """The three ComfyUI nodes exposed by this package."""
 
+import json
 from contextlib import ExitStack
 
-from .basalt_server import SERVERS
+from .basalt_server import BasaltHTTPError, SERVERS
 from .launch_options import (
     boolean_widget,
     build_launch_options,
@@ -20,6 +21,62 @@ UNLOAD_TIMEOUT = 60
 
 SYSTEM_PROMPT = "你是视觉提示词编写助手。只输出一段可直接用于生成的提示词。"
 USER_PROMPT = "根据素材反推提示词，描述主体、构图、光线、色彩和风格。视频素材还要描述动作、镜头运动和画面变化。"
+
+PROMPT_PAIR_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "visual_prompts",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "positive_prompt": {"type": "string"},
+                "negative_prompt": {"type": "string"},
+            },
+            "required": ["positive_prompt", "negative_prompt"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def prompt_output_rules(output_positive, output_negative, output_english):
+    language = "英文" if output_english else "简体中文"
+    rules = [
+        "提示词的类型、语言和格式遵循以下要求，优先于前文的相关要求。",
+        f"用{language}撰写提示词，画面中需要复现的文字或台词保留原文。",
+    ]
+    if output_positive:
+        rules.append("正面提示词描述素材中需要复现的画面、风格或镜头动作。")
+    if output_negative:
+        rules.append("负面提示词用逗号分隔的短语列出需要避免的画质问题、伪影和内容偏差。")
+    if output_positive and output_negative:
+        rules.append(
+            '只返回一个 JSON 对象，包含 "positive_prompt" 和 "negative_prompt" 两个字符串。'
+        )
+    else:
+        rules.append("只输出所选提示词的正文。")
+    return "\n".join(rules)
+
+
+def read_prompt_pair(output):
+    # Configurations with grammar disabled can return a Markdown-wrapped JSON object.
+    fence, _, body = output.partition("\n")
+    if fence.strip().lower() in ("```json", "```") and body.endswith("\n```"):
+        output = body.removesuffix("\n```")
+
+    message = "Basalt 未返回完整的正、负面提示词，请检查模型和回复长度设置。"
+    try:
+        pair = json.loads(output)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(message) from error
+    if not isinstance(pair, dict):
+        raise RuntimeError(message)
+    positive = pair.get("positive_prompt")
+    negative = pair.get("negative_prompt")
+    if any(not isinstance(text, str) or not text.strip() for text in (positive, negative)):
+        raise RuntimeError(message)
+    return positive.strip(), negative.strip()
 
 
 def prompt_owner():
@@ -118,9 +175,12 @@ class BasaltStart(BasaltNode):
 
 class BasaltMediaToPrompt(BasaltNode):
     FUNCTION = "generate"
-    RETURN_TYPES = ("STRING", SERVER)
-    RETURN_NAMES = ("prompt", "server")
-    DESCRIPTION = "从一张图片或一段视频反推提示词。prompt 输出可直接连接文本预览节点。"
+    RETURN_TYPES = ("STRING", SERVER, "STRING", "STRING")
+    RETURN_NAMES = ("prompt", "server", "positive_prompt", "negative_prompt")
+    DESCRIPTION = (
+        "从图片或视频反推中英文正、负面提示词。"
+        "两个专用输出口都未连线时，prompt 会合并已开启的提示词。"
+    )
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -134,13 +194,53 @@ class BasaltMediaToPrompt(BasaltNode):
                     USER_PROMPT, "这次要从素材中提取的内容。", multiline=True
                 ),
             },
-            "optional": {"image": ("IMAGE",), "video": ("VIDEO",)},
+            "optional": {
+                "image": ("IMAGE",),
+                "video": ("VIDEO",),
+                "output_positive": boolean_widget(True, "生成正面提示词。"),
+                "output_negative": boolean_widget(False, "生成负面提示词。"),
+                "output_english": boolean_widget(False, "开启后输出英文，关闭后输出简体中文。"),
+            },
+            "hidden": {"prompt_graph": "PROMPT", "unique_id": "UNIQUE_ID"},
         }
 
-    def generate(self, server, system_prompt, prompt, image=None, video=None):
+    def preview_prompt(self, positive, negative, output_english, prompt_graph, unique_id):
+        if not positive or not negative:
+            return positive or negative
+
+        dedicated_links = (
+            [str(unique_id), self.RETURN_NAMES.index("positive_prompt")],
+            [str(unique_id), self.RETURN_NAMES.index("negative_prompt")],
+        )
+        if unique_id is not None and any(
+            value in dedicated_links
+            for node in (prompt_graph or {}).values()
+            for value in node.get("inputs", {}).values()
+        ):
+            return positive
+
+        if output_english:
+            return f"Positive prompt\n{positive}\n\nNegative prompt\n{negative}"
+        return f"正面提示词\n{positive}\n\n负面提示词\n{negative}"
+
+    def generate(
+        self,
+        server,
+        system_prompt,
+        prompt,
+        image=None,
+        video=None,
+        output_positive=True,
+        output_negative=False,
+        output_english=False,
+        prompt_graph=None,
+        unique_id=None,
+    ):
         # A failed request stops Basalt before deleting a temporary video it may still be reading.
         with ExitStack() as media_files, SERVERS.using(server):
             check_interrupt()
+            if not output_positive and not output_negative:
+                return ("", server, "", "")
             if (image is None) == (video is None):
                 raise ValueError("请在 image 和 video 之间选择一个输入。")
             modality = "image" if image is not None else "video"
@@ -154,18 +254,29 @@ class BasaltMediaToPrompt(BasaltNode):
                 if image is not None
                 else video_part(video, media_files)
             )
-            content = [{"type": "text", "text": prompt}] if prompt.strip() else []
-            content.append(part)
-            messages = (
-                [{"role": "system", "content": system_prompt}]
-                if system_prompt.strip()
-                else []
-            )
-            messages.append({"role": "user", "content": content})
+            paired = output_positive and output_negative
+            rules = prompt_output_rules(output_positive, output_negative, output_english)
+            messages = []
+            if system_prompt.strip():
+                messages.append({"role": "system", "content": f"{system_prompt}\n\n{rules}"})
+                user_text = prompt
+            else:
+                user_text = f"{prompt}\n\n{rules}" if prompt.strip() else rules
+            content = [{"type": "text", "text": user_text}] if user_text.strip() else []
+            messages.append({"role": "user", "content": [*content, part]})
             payload = {"model": server.model, "messages": messages, "stream": False}
-            result = server.post_interruptible(
-                "/v1/chat/completions", payload, REQUEST_TIMEOUT, check_interrupt
-            )
+            request = {**payload, "response_format": PROMPT_PAIR_FORMAT} if paired else payload
+            try:
+                result = server.post_interruptible(
+                    "/v1/chat/completions", request, REQUEST_TIMEOUT, check_interrupt
+                )
+            except BasaltHTTPError as error:
+                if not paired or error.status != 400 or "grammar" not in str(error).lower():
+                    raise
+                # An entry configured with --no-grammar can still follow the JSON instruction.
+                result = server.post_interruptible(
+                    "/v1/chat/completions", payload, REQUEST_TIMEOUT, check_interrupt
+                )
             try:
                 output = result["choices"][0]["message"]["content"]
             except (KeyError, IndexError, TypeError) as error:
@@ -174,7 +285,16 @@ class BasaltMediaToPrompt(BasaltNode):
                 raise RuntimeError(
                     "Basalt 返回的提示词为空，请调整提示词或检查模型配置。"
                 )
-            return (output.strip(), server)
+            output = output.strip()
+            if paired:
+                positive, negative = read_prompt_pair(output)
+            else:
+                positive = output if output_positive else ""
+                negative = output if output_negative else ""
+            preview = self.preview_prompt(
+                positive, negative, output_english, prompt_graph, unique_id
+            )
+            return (preview, server, positive, negative)
 
 
 class BasaltRelease(BasaltNode):
