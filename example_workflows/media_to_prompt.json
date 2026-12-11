@@ -1,0 +1,323 @@
+{
+  "last_node_id": 5,
+  "last_link_id": 5,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        55,
+        52
+      ],
+      "size": [
+        325,
+        310
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "",
+        "image"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "BasaltStart",
+      "pos": [
+        55,
+        415
+      ],
+      "size": [
+        390,
+        470
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "server",
+          "type": "BASALT_SERVER",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BasaltStart"
+      },
+      "widgets_values": [
+        "model",
+        true,
+        300,
+        "",
+        "",
+        "",
+        true,
+        "dynamic",
+        false,
+        8080,
+        false,
+        "0",
+        false,
+        "peer",
+        false,
+        8192,
+        false,
+        "int8",
+        false,
+        1024,
+        false,
+        2048,
+        false,
+        1,
+        false,
+        8192,
+        false,
+        8,
+        false,
+        false
+      ],
+      "widgets_values_named": {
+        "source": "model",
+        "release_comfy_vram": true,
+        "startup_timeout_s": 300,
+        "model_path": "",
+        "config_path": "",
+        "model_alias": "",
+        "enable_vision": true,
+        "vision": "dynamic",
+        "enable_port": false,
+        "port": 8080,
+        "enable_gpu": false,
+        "gpu": "0",
+        "enable_gpu_mode": false,
+        "gpu_mode": "peer",
+        "enable_max_context": false,
+        "max_context": 8192,
+        "enable_kv": false,
+        "kv": "int8",
+        "enable_vram_reserve_mib": false,
+        "vram_reserve_mib": 1024,
+        "enable_ram_reserve_mib": false,
+        "ram_reserve_mib": 2048,
+        "enable_max_running": false,
+        "max_running": 1,
+        "enable_video_max_tokens": false,
+        "video_max_tokens": 8192,
+        "enable_spec": false,
+        "spec": 8,
+        "request_lines": false,
+        "fit_max_tokens": false
+      }
+    },
+    {
+      "id": 3,
+      "type": "BasaltMediaToPrompt",
+      "pos": [
+        510,
+        88
+      ],
+      "size": [
+        425,
+        285
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "server",
+          "type": "BASALT_SERVER",
+          "link": 2
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 1
+        },
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            4,
+            5
+          ]
+        },
+        {
+          "name": "server",
+          "type": "BASALT_SERVER",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BasaltMediaToPrompt"
+      },
+      "widgets_values": [
+        "你是视觉提示词编写助手。只输出一段可直接用于生成的提示词。",
+        "根据素材反推提示词，描述主体、构图、光线、色彩和风格。视频素材还要描述动作、镜头运动和画面变化。"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "BasaltRelease",
+      "pos": [
+        990,
+        85
+      ],
+      "size": [
+        340,
+        112
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "server",
+          "type": "BASALT_SERVER",
+          "link": 3
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "ready",
+          "type": "BOOLEAN",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BasaltRelease"
+      },
+      "widgets_values": [
+        "shutdown"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "PreviewAny",
+      "pos": [
+        990,
+        262
+      ],
+      "size": [
+        390,
+        245
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "widgets_values": []
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      3,
+      1,
+      "IMAGE"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "BASALT_SERVER"
+    ],
+    [
+      3,
+      3,
+      1,
+      4,
+      0,
+      "BASALT_SERVER"
+    ],
+    [
+      4,
+      3,
+      0,
+      4,
+      1,
+      "STRING"
+    ],
+    [
+      5,
+      3,
+      0,
+      5,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.83,
+      "offset": [
+        20,
+        32
+      ]
+    }
+  },
+  "version": 0.4
+}

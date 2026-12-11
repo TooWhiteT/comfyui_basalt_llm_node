@@ -1,0 +1,37 @@
+# ComfyUI Basalt LLM Node
+
+在一条 ComfyUI 工作流内启动 Basalt 0.7.2，从一张图片或一段视频反推提示词，释放 Basalt 占用的显存后再生图。
+
+## 安装
+
+1. 在运行 ComfyUI 后端的 GPU 主机上安装 Basalt 0.7.2 和相应的 `.basalt` 模型。视频需要模型支持视频输入，并且 Basalt 启动日志显示 `video on`。 [Basalt 0.7.2 发布包](https://github.com/jesdga95/basalt/releases/tag/v0.7.2) · [视频支持](https://github.com/jesdga95/basalt/blob/v0.7.2/docs/running.md#video)
+2. 把整个 `comfyui_basalt_llm_node` 目录放到 `ComfyUI/custom_nodes/`。使用带 `VIDEO`、`Preview as Text` 和 `If/Else Switch` 节点的 ComfyUI 版本可打开所有示例。插件使用 ComfyUI 环境自带的 Python 依赖。
+3. 保证 ComfyUI 能从 `PATH` 找到 `basalt`，或在启动 ComfyUI 前把环境变量 `BASALT_EXECUTABLE` 设为 `bin/basalt` 或 `bin/basalt.exe` 的绝对路径。Basalt 默认使用自己安装目录下的 Python 环境，需要指定解释器时设置 `BASALT_PYTHON`。
+4. 重启 ComfyUI 后端并刷新网页，在节点菜单的 `Basalt` 分类中添加节点。
+
+## 节点
+
+**Basalt Start**
+
+- `model` 模式填写 `model_path`，同卡图文工作流勾选 `enable_vision` 并选择 `dynamic`。
+- `config` 模式填写 `config_path`，可用 `model_alias` 选择其中的模型。勾选的参数按 Basalt 的命令行优先级覆盖配置。未勾选的参数使用 Basalt 默认值或配置文件中的值。 [Basalt 0.7.2 启动参数](https://github.com/jesdga95/basalt/blob/v0.7.2/docs/configuration/index.md)
+- 带值参数勾选后展开输入，恢复工作流时会恢复勾选状态和值。`port` 默认使用 Basalt 的端口 8080，可通过勾选 `enable_port` 修改。服务监听 `127.0.0.1`，插件为每个进程生成临时 API 密钥。
+- `release_comfy_vram` 默认开启，启动 Basalt 前先卸载 ComfyUI 管理的驻留模型并回收空闲显存缓存。配置开启 `lazy` 时，服务注册完成即可输出句柄，第一次推理请求会加载模型。
+
+**Basalt Media to Prompt**
+
+- 把 Start 的 `server` 输出接进来，连接一张 `IMAGE` 或一段 `VIDEO`，填写 `system_prompt` 和 `prompt`。可以将生成的 `prompt`（`STRING`）直接送到 `Preview as Text` 或其他字符串预览节点。
+- 直接加载且未剪裁的视频使用本机文件，其他视频按需写入临时 MP4。视频内容由 Basalt 抽帧理解。单次推理等待上限为 600 秒。
+
+**Basalt Release**
+
+- 同时接入 Media to Prompt 的 `server` 和 `prompt`。默认 `shutdown`，等 Basalt 服务退出后返回 `prompt` 和 `ready`。`unload_model` 使用 Basalt 的卸载 API，保留 HTTP 服务供下轮复用。
+- 同卡生图从 `Release.prompt` 接收提示词，用 `Release.ready` 驱动 `If/Else Switch`，把整个生图分支的图像结果接到 `on_true`。保存和预览生图结果时使用开关的输出，模型加载也随整条生图分支延迟。
+- 双路连接可以同时预览提示词和关闭服务。支持任务结束钩子的 ComfyUI 也会回收未走到 `Release` 的服务。节点内部的启动超时、推理失败和取消会触发进程清理。
+
+## 示例工作流
+
+- `example_workflows/media_to_prompt.json` 包含图片反推、文本预览和服务释放。使用视频时，把 `Load Image` 替换为 `Load Video`，并把输出接到 `video`。
+- `example_workflows/image_to_generation.json` 使用 `Load Checkpoint` 和 `KSampler` 演示同卡显存交接。按你的实际工作流替换生图分支，并保留 `If/Else Switch` 的依赖连接。
+
+载入示例后，填写实际的 Basalt 模型路径并选择输入素材。生图示例还需要选择对应的 ComfyUI checkpoint。
