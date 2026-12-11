@@ -69,7 +69,9 @@ class BasaltStart(BasaltNode):
                 ),
             },
             "optional": {
-                "model_path": text_widget(tooltip="本机 .basalt 模型文件路径。"),
+                "model_path": text_widget(
+                    tooltip="ComfyUI 后端的 .basalt 模型路径。可点击「选择模型文件…」。"
+                ),
                 "config_path": text_widget(
                     tooltip="已有 Basalt version 2 配置文件路径。"
                 ),

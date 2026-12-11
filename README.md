@@ -13,7 +13,7 @@
 
 **Basalt Start**
 
-- `model` 模式填写 `model_path`，同卡图文工作流勾选 `enable_vision` 并选择 `dynamic`。
+- `model` 模式点击「选择模型文件…」，从 ComfyUI 后端的 `models/LLM/` 目录及其子目录中选择 `.basalt` 文件，节点会自动填写 `model_path`。同卡图文工作流勾选 `enable_vision` 并选择 `dynamic`。
 - `config` 模式填写 `config_path`，可用 `model_alias` 选择其中的模型。勾选的参数按 Basalt 的命令行优先级覆盖配置。未勾选的参数使用 Basalt 默认值或配置文件中的值。 [Basalt 0.7.2 启动参数](https://github.com/jesdga95/basalt/blob/v0.7.2/docs/configuration/index.md)
 - 带值参数勾选后展开输入，恢复工作流时会恢复勾选状态和值。`port` 默认使用 Basalt 的端口 8080，可通过勾选 `enable_port` 修改。服务监听 `127.0.0.1`，插件为每个进程生成临时 API 密钥。
 - `release_comfy_vram` 默认开启，启动 Basalt 前先卸载 ComfyUI 管理的驻留模型并回收空闲显存缓存。配置开启 `lazy` 时，服务注册完成即可输出句柄，第一次推理请求会加载模型。
@@ -34,4 +34,4 @@
 - `example_workflows/media_to_prompt.json` 包含图片反推、文本预览和服务释放。使用视频时，把 `Load Image` 替换为 `Load Video`，并把输出接到 `video`。
 - `example_workflows/image_to_generation.json` 使用 `Load Checkpoint` 和 `KSampler` 演示同卡显存交接。按你的实际工作流替换生图分支，并保留 `If/Else Switch` 的依赖连接。
 
-载入示例后，填写实际的 Basalt 模型路径并选择输入素材。生图示例还需要选择对应的 ComfyUI checkpoint。
+载入示例后，选择 Basalt 模型文件和输入素材。生图示例还需要选择对应的 ComfyUI checkpoint。
