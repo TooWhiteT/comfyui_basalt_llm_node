@@ -49,7 +49,10 @@ def prompt_output_rules(output_positive, output_negative, output_english):
     if output_positive:
         rules.append("正面提示词描述素材中需要复现的画面、风格或镜头动作，内容不能为空。")
     if output_negative:
-        rules.append("负面输入已开启。遵循目标模型的负面词规则，用半角逗号分隔确需排除的偏差。")
+        rules.append(
+            "是否需要负面词由目标模型的规则决定。若模型只用正面条件，负面内容必须为空字符串。"
+            "否则只列确需排除的具体偏差，用半角逗号分隔。"
+        )
     if output_positive and output_negative:
         rules.append(
             '只返回一个 JSON 对象，仅包含 "positive_prompt" 和 "negative_prompt" 两个字符串。'
@@ -58,7 +61,10 @@ def prompt_output_rules(output_positive, output_negative, output_english):
     elif output_positive:
         rules.append("只输出正面提示词正文，不附加标题、负面词、JSON 或解释。")
     else:
-        rules.append('只输出负面提示词正文，不附加标题、正面词、JSON 或解释。无需负面词时返回 ""。')
+        rules.append(
+            '本次关闭正面输出，禁止复述画面。只用正面条件或无需排除时仅返回 ""。'
+            "其余情况只输出负面短语，不加标题、JSON 或解释。"
+        )
     return "\n".join(rules)
 
 
@@ -72,8 +78,7 @@ def read_prompt_pair(
     if fence.strip().lower() in ("```json", "```") and body.endswith("\n```"):
         output = body.removesuffix("\n```").strip()
 
-    # A model without grammar constraints may follow the preset's bilingual
-    # example even in single-output mode. Keep other prompt formats intact.
+    # Older workflows may still request bilingual JSON even in single-output mode.
     prompt_json = output.startswith("{") and (
         '"positive_prompt' in output or '"negative_prompt' in output
     )
@@ -281,6 +286,14 @@ class BasaltMediaToPrompt(BasaltNode):
             )
             paired = output_positive and output_negative
             rules = prompt_output_rules(output_positive, output_negative, output_english)
+            if image is not None:
+                height, width = image.shape[1:3]
+                orientation = "横幅" if width > height else "竖幅" if height > width else "方形"
+                rules = (
+                    f"输入图片为{orientation}，宽 {width} 像素，高 {height} 像素。"
+                    "尺寸用于核对构图，除非明确要求，无需输出像素数。\n"
+                    f"{rules}"
+                )
             messages = []
             if system_prompt.strip():
                 messages.append({"role": "system", "content": f"{system_prompt}\n\n{rules}"})
