@@ -44,38 +44,63 @@ def prompt_output_rules(output_positive, output_negative, output_english):
     language = "英文" if output_english else "简体中文"
     rules = [
         "提示词的类型、语言和格式遵循以下要求，优先于前文的相关要求。",
-        f"用{language}撰写提示词，画面中需要复现的文字或台词保留原文。",
+        f"仅用{language}撰写本次选中的提示词，画面中需要复现的文字或台词保留原文。",
     ]
     if output_positive:
-        rules.append("正面提示词描述素材中需要复现的画面、风格或镜头动作。")
+        rules.append("正面提示词描述素材中需要复现的画面、风格或镜头动作，内容不能为空。")
     if output_negative:
-        rules.append("负面提示词用逗号分隔的短语列出需要避免的画质问题、伪影和内容偏差。")
+        rules.append("负面输入已开启。遵循目标模型的负面词规则，用半角逗号分隔确需排除的偏差。")
     if output_positive and output_negative:
         rules.append(
-            '只返回一个 JSON 对象，包含 "positive_prompt" 和 "negative_prompt" 两个字符串。'
+            '只返回一个 JSON 对象，仅包含 "positive_prompt" 和 "negative_prompt" 两个字符串。'
+            '无需负面词时将 "negative_prompt" 设为 ""。'
         )
+    elif output_positive:
+        rules.append("只输出正面提示词正文，不附加标题、负面词、JSON 或解释。")
     else:
-        rules.append("只输出所选提示词的正文。")
+        rules.append('只输出负面提示词正文，不附加标题、正面词、JSON 或解释。无需负面词时返回 ""。')
     return "\n".join(rules)
 
 
-def read_prompt_pair(output):
-    # Configurations with grammar disabled can return a Markdown-wrapped JSON object.
+def read_prompt_pair(
+    output, *, output_positive=True, output_negative=True, output_english=False
+):
+    if not isinstance(output, str):
+        raise RuntimeError("Basalt 返回的提示词为空，请调整提示词或检查模型配置。")
+    output = output.strip()
     fence, _, body = output.partition("\n")
     if fence.strip().lower() in ("```json", "```") and body.endswith("\n```"):
-        output = body.removesuffix("\n```")
+        output = body.removesuffix("\n```").strip()
 
-    message = "Basalt 未返回完整的正、负面提示词，请检查模型和回复长度设置。"
+    # A model without grammar constraints may follow the preset's bilingual
+    # example even in single-output mode. Keep other prompt formats intact.
+    prompt_json = output.startswith("{") and (
+        '"positive_prompt' in output or '"negative_prompt' in output
+    )
+    if not (output_positive and output_negative) and not prompt_json:
+        if output_positive:
+            if not output or output == '""':
+                raise RuntimeError("Basalt 返回的正面提示词为空，请检查回复长度设置。")
+            return output, ""
+        return "", "" if output == '""' else output
+
+    message = "Basalt 未返回完整的提示词 JSON，请检查模型和回复长度设置。"
     try:
         pair = json.loads(output)
     except json.JSONDecodeError as error:
         raise RuntimeError(message) from error
     if not isinstance(pair, dict):
         raise RuntimeError(message)
-    positive = pair.get("positive_prompt")
-    negative = pair.get("negative_prompt")
-    if any(not isinstance(text, str) or not text.strip() for text in (positive, negative)):
+
+    suffix = ""
+    if "positive_prompt" not in pair and "negative_prompt" not in pair:
+        suffix = "_en" if output_english else "_zh"
+    positive = pair.get("positive_prompt" + suffix) if output_positive else ""
+    negative = pair.get("negative_prompt" + suffix) if output_negative else ""
+    if not isinstance(positive, str) or not isinstance(negative, str):
         raise RuntimeError(message)
+    if output_positive and not positive.strip():
+        raise RuntimeError("Basalt 返回的正面提示词为空，请检查回复长度设置。")
     return positive.strip(), negative.strip()
 
 
@@ -198,7 +223,7 @@ class BasaltMediaToPrompt(BasaltNode):
                 "image": ("IMAGE",),
                 "video": ("VIDEO",),
                 "output_positive": boolean_widget(True, "生成正面提示词。"),
-                "output_negative": boolean_widget(False, "生成负面提示词。"),
+                "output_negative": boolean_widget(False, "按需生成负面提示词，无须排除时输出为空。"),
                 "output_english": boolean_widget(False, "开启后输出英文，关闭后输出简体中文。"),
             },
             "hidden": {"prompt_graph": "PROMPT", "unique_id": "UNIQUE_ID"},
@@ -281,16 +306,12 @@ class BasaltMediaToPrompt(BasaltNode):
                 output = result["choices"][0]["message"]["content"]
             except (KeyError, IndexError, TypeError) as error:
                 raise RuntimeError("Basalt 返回了缺少助手文本的响应。") from error
-            if not isinstance(output, str) or not output.strip():
-                raise RuntimeError(
-                    "Basalt 返回的提示词为空，请调整提示词或检查模型配置。"
-                )
-            output = output.strip()
-            if paired:
-                positive, negative = read_prompt_pair(output)
-            else:
-                positive = output if output_positive else ""
-                negative = output if output_negative else ""
+            positive, negative = read_prompt_pair(
+                output,
+                output_positive=output_positive,
+                output_negative=output_negative,
+                output_english=output_english,
+            )
             preview = self.preview_prompt(
                 positive, negative, output_english, prompt_graph, unique_id
             )

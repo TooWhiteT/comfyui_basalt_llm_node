@@ -21,10 +21,25 @@
 **Basalt Media to Prompt**
 
 - 把 Start 的 `server` 输出接进来，连接一张 `IMAGE` 或一段 `VIDEO`，填写 `system_prompt` 和 `prompt`。可以将生成的 `prompt`（`STRING`）直接送到 `Preview as Text` 或其他字符串预览节点。
-- 「预设系统提示词」默认留空。选择 Z-Image、Flux、Krea2、Moss、QwenImage2.1、Anima 或 minimaxH3 会填入 `system_prompt`，可在文本框中继续编辑。选择空项时使用文本框中的当前内容。
-- `output_positive` 和 `output_negative` 分别控制 `positive_prompt` 和 `negative_prompt`，默认只开启正面提示词。开启 `output_english` 输出英文，关闭时输出简体中文。关闭的提示词输出为空字符串。
-- 同时开启正、负面提示词且两个专用输出口都未连线时，原来的 `prompt` 按正、负面分段合并输出。任一专用输出口已连线且两种提示词都开启时，原来的 `prompt` 输出正面提示词。
+- 「预设系统提示词」默认留空。选择生图模型会填入对应的图片反推 `system_prompt`，并一次设置下表中的三个开关。可继续手动编辑。切换为「不使用预设」保留当前内容和开关。已接线的开关由上游控制，`system_prompt` 已接线时禁用预设选择。
+- `output_positive` 和 `output_negative` 分别控制 `positive_prompt` 和 `negative_prompt`。关闭的输出为空字符串。负面开关开启时，模型仍可在无须排除任何内容时返回空字符串。
+- 每次只输出一种语言。`output_english` 开启时输出英文，关闭时输出简体中文，画内文字保留原文。节点会在系统提示词末尾追加所选语言和输出格式，覆盖预设中的双语 JSON 示例。
+- 正负面都有内容且两个专用输出口都未连线时，`prompt` 按正、负面分段合并输出。任一专用输出口已连线时，`prompt` 优先输出正面提示词。只有一项有内容时，`prompt` 直接输出该项。
 - 直接加载且未剪裁的视频使用本机文件，其他视频按需写入临时 MP4。视频内容由 Basalt 抽帧理解。单次推理等待上限为 600 秒。
+
+| 图片反推预设 | `output_positive` | `output_negative` | `output_english` |
+| --- | --- | --- | --- |
+| MiniMax-H3-Image | 开 | 关 | 开 |
+| MOSS-Image-Base、MOSS-Image-SFT | 开 | 开 | 开 |
+| FLUX.2 Klein、FLUX.3 Klein | 开 | 关 | 开 |
+| Qwen-Image-2.1 Base、Qwen-Image-2.1 Turbo | 开 | 关 | 开 |
+| Z-Image Base | 开 | 开 | 关 |
+| Z-Image Turbo | 开 | 关 | 关 |
+| Anima Base、Anima Preview | 开 | 开 | 开 |
+| Krea2 Base | 开 | 开 | 开 |
+| Krea2 Turbo | 开 | 关 | 开 |
+
+预设只影响提示词和输出开关，不修改下游采样参数。模型名称和提示词内置于 [预设列表](web/image_prompt_presets.js)，运行时不依赖 Excel 文件。
 
 **Basalt Release**
 
